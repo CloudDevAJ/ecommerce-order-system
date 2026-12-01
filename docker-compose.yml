@@ -8,6 +8,8 @@ services:
       - "4566:4566"
 
     environment:
+      FLOCI_HOSTNAME: floci
+
       # Persist AWS resources locally
       FLOCI_STORAGE_MODE: persistent
       FLOCI_STORAGE_PERSISTENT_PATH: /app/data

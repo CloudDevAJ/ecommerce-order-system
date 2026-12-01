@@ -9,6 +9,10 @@ __pycache__/
 # Lambda deployment packages
 *.zip
 
+# Lambda testing files
+/event.json
+/response.json
+
 # Credentials
 .env
 .env.*
@@ -17,3 +21,4 @@ __pycache__/
 # Academic documents
 *.docx
 *.pdf
+

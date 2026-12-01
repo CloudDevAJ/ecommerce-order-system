@@ -15,6 +15,11 @@ ORDERS_TABLE = "Orders"
 API_FUNCTION = "ECommerceAPI"
 WORKER_FUNCTION = "OrderProcessor"
 
+# Lambda runtime and execution settings
+LAMBDA_RUNTIME = "python3.12"
+LAMBDA_ROLE = "arn:aws:iam::000000000000:role/ECommerceLambdaRole"
+LAMBDA_ENDPOINT = "http://floci:4566"
+
 # API Gateway settings
 API_NAME = "ECommerceAPI"
 API_STAGE = "dev"
