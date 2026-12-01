@@ -1,0 +1,22 @@
+services:
+  floci:
+    image: floci/floci:latest-compat
+    container_name: floci-ecommerce
+    restart: unless-stopped
+
+    ports:
+      - "4566:4566"
+
+    environment:
+      # Persist AWS resources locally
+      FLOCI_STORAGE_MODE: persistent
+      FLOCI_STORAGE_PERSISTENT_PATH: /app/data
+
+      # Preserve service-created volumes
+      FLOCI_STORAGE_PRUNE_VOLUMES_ON_DELETE: "false"
+
+    volumes:
+      - ./data:/app/data
+
+      # Allow Floci to launch Lambda execution containers
+      - /var/run/docker.sock:/var/run/docker.sock
