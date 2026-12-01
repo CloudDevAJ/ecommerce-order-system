@@ -1,0 +1,19 @@
+# Floci runtime data
+/data/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Lambda deployment packages
+*.zip
+
+# Credentials
+.env
+.env.*
+.aws/
+
+# Academic documents
+*.docx
+*.pdf
