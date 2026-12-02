@@ -13,6 +13,11 @@ PRODUCTS = db.Table("Products")
 CUSTOMERS = db.Table("Customers")
 ORDERS = db.Table("Orders")
 
+# Connect to SQS for asynchronous order processing
+sqs = boto3.client("sqs", endpoint_url=ENDPOINT, region_name="us-east-1")
+
+QUEUE_URL = os.environ["ORDER_QUEUE_URL"]
+
 
 # Convert DynamoDB Decimal values into JSON-compatible numbers
 def decimal_encoder(value):
@@ -176,6 +181,14 @@ def lambda_handler(event, context):
 
             # Store the order in DynamoDB
             ORDERS.put_item(Item=order)
+
+            # Send the order to SQS for background processing
+            sqs.send_message(
+                QueueUrl=QUEUE_URL,
+                MessageBody=json.dumps(
+                    {"order_id": order["order_id"], "customer_id": customer_id}
+                ),
+            )
 
             return reply(201, {"message": "Order created", "order": order})
 

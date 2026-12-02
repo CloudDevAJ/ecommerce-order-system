@@ -7,48 +7,51 @@ from config import (
     AWS_ACCESS_KEY,
     AWS_SECRET_KEY,
     API_FUNCTION,
+    WORKER_FUNCTION,
     LAMBDA_RUNTIME,
     LAMBDA_ROLE,
     LAMBDA_ENDPOINT,
+    ORDER_QUEUE,
+    SNS_TOPIC,
 )
 
-# Connect to the local Lambda service
-client = boto3.client(
-    "lambda",
-    endpoint_url=AWS_ENDPOINT,
-    region_name=AWS_REGION,
-    aws_access_key_id=AWS_ACCESS_KEY,
-    aws_secret_access_key=AWS_SECRET_KEY,
-)
+# Shared local AWS connection settings
+settings = {
+    "endpoint_url": AWS_ENDPOINT,
+    "region_name": AWS_REGION,
+    "aws_access_key_id": AWS_ACCESS_KEY,
+    "aws_secret_access_key": AWS_SECRET_KEY,
+}
+
+client = boto3.client("lambda", **settings)
+sqs = boto3.client("sqs", **settings)
+sns = boto3.client("sns", **settings)
 
 
-# Package the Python handler into a ZIP file
-def package_lambda():
-    zip_path = "ecommerce_api.zip"
+# Package a Lambda handler into a deployment ZIP
+def package_lambda(source_path, zip_path):
 
     with ZipFile(zip_path, "w") as package:
-        package.write("lambdas/ecommerce_api/app.py", arcname="app.py")
-
-    print("Lambda deployment package created.")
+        package.write(source_path, arcname="app.py")
 
     with open(zip_path, "rb") as file:
         return file.read()
 
 
-# Create or update the Lambda function
-def deploy_lambda():
-    code = package_lambda()
+# Create or update a Lambda function
+def deploy_lambda(name, source_path, zip_path, variables):
 
-    environment = {"Variables": {"AWS_ENDPOINT_URL": LAMBDA_ENDPOINT}}
+    code = package_lambda(source_path, zip_path)
+
+    environment = {"Variables": variables}
 
     try:
-        client.get_function(FunctionName=API_FUNCTION)
+        client.get_function(FunctionName=name)
 
     except client.exceptions.ResourceNotFoundException:
 
-        # Deploy the function for the first time
         client.create_function(
-            FunctionName=API_FUNCTION,
+            FunctionName=name,
             Runtime=LAMBDA_RUNTIME,
             Role=LAMBDA_ROLE,
             Handler="app.lambda_handler",
@@ -58,19 +61,44 @@ def deploy_lambda():
             Environment=environment,
         )
 
-        print(f"Lambda created: {API_FUNCTION}")
+        print(f"Lambda created: {name}")
 
     else:
+        client.update_function_code(FunctionName=name, ZipFile=code)
 
-        # Update the existing function during future deployments
-        client.update_function_code(FunctionName=API_FUNCTION, ZipFile=code)
+        client.update_function_configuration(FunctionName=name, Environment=environment)
 
-        client.update_function_configuration(
-            FunctionName=API_FUNCTION, Environment=environment
-        )
-
-        print(f"Lambda updated: {API_FUNCTION}")
+        print(f"Lambda updated: {name}")
 
 
 if __name__ == "__main__":
-    deploy_lambda()
+
+    # Retrieve the order queue URL dynamically
+    queue_url = sqs.get_queue_url(QueueName=ORDER_QUEUE)["QueueUrl"]
+
+    # Ensure the queue URL is accessible inside Docker
+    queue_url = queue_url.replace("http://localhost:4566", LAMBDA_ENDPOINT)
+
+    # Retrieve the SNS topic ARN dynamically
+    topic_arn = sns.create_topic(
+        Name=SNS_TOPIC
+    )["TopicArn"]
+
+    # Deploy the API Lambda
+    deploy_lambda(
+        API_FUNCTION,
+        "lambdas/ecommerce_api/app.py",
+        "ecommerce_api.zip",
+        {"AWS_ENDPOINT_URL": LAMBDA_ENDPOINT, "ORDER_QUEUE_URL": queue_url},
+    )
+
+    # Deploy the order processor with SNS configuration
+    deploy_lambda(
+        WORKER_FUNCTION,
+        "lambdas/order_processor/app.py",
+        "order_processor.zip",
+        {
+            "AWS_ENDPOINT_URL": LAMBDA_ENDPOINT,
+            "SNS_TOPIC_ARN": topic_arn
+        }
+    )
